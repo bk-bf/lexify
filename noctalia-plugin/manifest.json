@@ -1,0 +1,24 @@
+{
+  "id": "lexify",
+  "name": "Lexify",
+  "version": "0.1.0",
+  "minNoctaliaVersion": "4.4.1",
+  "author": "bk-bf",
+  "description": "Look up a word with lexify from the launcher (>def word [lang]).",
+  "repository": "https://github.com/bk-bf/lexify",
+  "tags": [
+    "Launcher"
+  ],
+  "entryPoints": {
+    "launcherProvider": "LauncherProvider.qml"
+  },
+  "dependencies": {
+    "plugins": []
+  },
+  "metadata": {
+    "commandPrefix": "def",
+    "defaultSettings": {
+      "binary": ""
+    }
+  }
+}

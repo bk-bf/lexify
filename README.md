@@ -42,6 +42,7 @@ lexify <word> <lang> [lang ...]
 | `-o`             | Force live API (skip installed pack)                                     |
 | `-d`             | Show per-fetch debug timing                                              |
 | `--force-ety`    | Use GTX~ as etymology fallback when pack/wiki miss (off by default)      |
+| `--json`         | Print the result as one JSON object (no colour, no spinner)              |
 
 Pass any BCP-47 language code as `<lang>`:
 `fr` `ru` `de` `es` `it` `pt` `ja` `zh` `ko` `ar` `nl` `pl` `sv` `tr` `uk` `hi` …

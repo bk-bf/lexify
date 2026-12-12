@@ -1842,6 +1842,7 @@ func printHelp() {
 	printFlagLine(fmt.Sprintf("%s-o%s", CPos, R), "force live API (skip installed pack)")
 	printFlagLine(fmt.Sprintf("%s-d%s", CPos, R), "show per-fetch debug timing")
 	printFlagLine(fmt.Sprintf("%s--force-ety%s", CPos, R), "use GTX~ as etymology fallback when pack/wiki miss")
+	printFlagLine(fmt.Sprintf("%s--json%s", CPos, R), "print the result as one JSON object")
 	fmt.Println()
 
 	fmt.Printf("  %s%sEXAMPLES%s\n", CHead, Bold, R)
@@ -2240,9 +2241,11 @@ func buildFetchLog(p debugTimingParams) []string {
 
 // ── Orchestration ─────────────────────────────────────────────────────────────
 
-func run(word string, translateLangs []string, debug, apiOnly, hintNonEN, forceEty bool) {
+func run(word string, translateLangs []string, debug, apiOnly, hintNonEN, forceEty, jsonOut bool) {
 	start := time.Now()
-	fmt.Printf("\n  %slooking up %s%s%s%s…%s\r", CEx, Bold, word, R, CEx, R)
+	if !jsonOut {
+		fmt.Printf("\n  %slooking up %s%s%s%s…%s\r", CEx, Bold, word, R, CEx, R)
+	}
 
 	// ── Phase 1: parallel — EN-word resolution + target-language translations ─
 	var (
@@ -2534,8 +2537,10 @@ func run(word string, translateLangs []string, debug, apiOnly, hintNonEN, forceE
 	// col 0 of the spinner line. \033[2K erases that line, then \033[1A moves up
 	// to the blank line the leading \n created. Without the \033[2K the header
 	// would overwrite the spinner text, leaving trailing chars visible (e.g. “ncy…”).
-	clearLine()
-	fmt.Print("\033[1A") // move past the spinner's leading \n
+	if !jsonOut {
+		clearLine()
+		fmt.Print("\033[1A") // move past the spinner's leading \n
+	}
 
 	var fetchLog []string
 	if debug {
@@ -2572,7 +2577,7 @@ func run(word string, translateLangs []string, debug, apiOnly, hintNonEN, forceE
 	if !forceEty {
 		etymForRender = ""
 	}
-	render(RenderInput{
+	in := RenderInput{
 		Word:               word,
 		ResolvedEN:         rs.resolvedEN,
 		APIFallback:        rs.apiFallback,
@@ -2588,7 +2593,77 @@ func run(word string, translateLangs []string, debug, apiOnly, hintNonEN, forceE
 		Warnings:           warnings,
 		Elapsed:            time.Since(start),
 		FetchLog:           fetchLog,
-	})
+	}
+	if jsonOut {
+		renderJSON(in)
+		return
+	}
+	render(in)
+}
+
+type jsonDef struct {
+	Text    string `json:"text"`
+	Example string `json:"example,omitempty"`
+}
+
+type jsonMeaning struct {
+	POS      string    `json:"pos"`
+	Defs     []jsonDef `json:"defs"`
+	Synonyms []string  `json:"synonyms,omitempty"`
+}
+
+type jsonTranslation struct {
+	Lang     string        `json:"lang"`
+	Word     string        `json:"word"`
+	Meanings []jsonMeaning `json:"meanings,omitempty"`
+	Synonyms []string      `json:"synonyms,omitempty"`
+}
+
+type jsonOutput struct {
+	Word         string            `json:"word"`
+	Resolved     string            `json:"resolved,omitempty"`
+	Phonetic     string            `json:"phonetic,omitempty"`
+	Meanings     []jsonMeaning     `json:"meanings"`
+	Synonyms     []string          `json:"synonyms,omitempty"`
+	Etymology    string            `json:"etymology,omitempty"`
+	Translations []jsonTranslation `json:"translations,omitempty"`
+	Warnings     []string          `json:"warnings,omitempty"`
+}
+
+func toJSONMeanings(ms []Meaning) []jsonMeaning {
+	out := make([]jsonMeaning, 0, len(ms))
+	for _, m := range ms {
+		jm := jsonMeaning{POS: m.POS, Synonyms: m.Syns, Defs: make([]jsonDef, 0, len(m.Defs))}
+		for _, d := range m.Defs {
+			jm.Defs = append(jm.Defs, jsonDef{Text: d.Text, Example: strings.Join(strings.Fields(d.Example), " ")})
+		}
+		out = append(out, jm)
+	}
+	return out
+}
+
+func renderJSON(in RenderInput) {
+	out := jsonOutput{Word: in.Word, Resolved: in.ResolvedEN, Synonyms: in.SynSource, Etymology: in.Etym, Warnings: in.Warnings, Meanings: []jsonMeaning{}}
+	if in.Defn != nil {
+		out.Phonetic = in.Defn.Phonetic
+		out.Meanings = toJSONMeanings(in.Defn.Meanings)
+	}
+	for i, lang := range in.TargetLangs {
+		if i >= len(in.Translations) || in.Translations[i] == nil {
+			continue
+		}
+		jt := jsonTranslation{Lang: lang, Word: in.Translations[i].Word}
+		if i < len(in.TargetEntries) && in.TargetEntries[i] != nil {
+			jt.Meanings = toJSONMeanings(in.TargetEntries[i].Meanings)
+		}
+		if i < len(in.SynTargets) {
+			jt.Synonyms = in.SynTargets[i]
+		}
+		out.Translations = append(out.Translations, jt)
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetEscapeHTML(false)
+	enc.Encode(out) //nolint
 }
 
 // ── Progress bar (stdlib-only, terminal-width-safe) ─────────────────────────────────────────────
@@ -3007,6 +3082,7 @@ func main() {
 	apiOnly := false
 	hintNonEN := false
 	forceEty := false
+	jsonOut := false
 	var translateLangs []string
 	for _, a := range os.Args[2:] {
 		switch a {
@@ -3016,6 +3092,8 @@ func main() {
 			apiOnly = true
 		case "--force-ety":
 			forceEty = true
+		case "--json":
+			jsonOut = true
 		default:
 			l := strings.ToLower(strings.TrimSpace(a))
 			if l == "en" {
@@ -3025,5 +3103,5 @@ func main() {
 			}
 		}
 	}
-	run(word, translateLangs, debug, apiOnly, hintNonEN, forceEty)
+	run(word, translateLangs, debug, apiOnly, hintNonEN, forceEty, jsonOut)
 }

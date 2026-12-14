@@ -1,0 +1,23 @@
+{
+    "id": "lexify",
+    "name": "Lexify",
+    "description": "Look up a word with lexify from the launcher (>def word [lang]).",
+    "version": "0.1.0",
+    "author": "bk-bf",
+    "icon": "menu_book",
+    "type": "launcher",
+    "capabilities": [
+        "launcher"
+    ],
+    "component": "./LexifyLauncher.qml",
+    "settings": "./LexifySettings.qml",
+    "trigger": ">def",
+    "requires": [
+        "wl-copy"
+    ],
+    "permissions": [
+        "settings_read",
+        "settings_write",
+        "process"
+    ]
+}
